@@ -212,15 +212,19 @@ MODULE_WRITE_PREFIX = ("subprocess", "shutil", "tempfile")
 #: 这张表就是"这个 exe 会碰你机器上的什么"的完整清单，多一个都算审计失败。
 WRITERS_EXPECTED = {
     "main": {
-        "state_store.py",    # 写 state.json（月度过闸状态）
+        "state_store.py",    # 写 state.json（月度过闸状态 / AI 组件版本记录）
         "image_ops.py",      # save_image：写用户点「另存为」选定的那一张图
         "shell_ops.py",      # os.startfile 打印 / explorer /select（不写内容）
-        "version_check.py",  # 写用户点「下载」拿到的更新包
+        "version_check.py",  # 写用户点「下载」拿到的更新包 / AI 模型包
         "ai_ops.py",         # 写用户点「下载 AI 模型」拿到的模型包（解包到 models/）
+        "ai_pack_io.py",     # 解包 AI 模型包（与安装器共用同一份实现）
         "main.py",           # os.startfile 运行用户确认过的更新包
     },
     "installer": {
-        "installer.py",      # 写主程序、写安装日志、创建快捷方式
+        "installer.py",      # 写主程序、写安装日志（+ 勾选 AI 时的 models/）
+        "version_check.py",  # 勾选「同时安装 AI 组件」时下载模型包（多源 + sha256 校验）
+        "ai_pack_io.py",     # 解包 AI 模型包到 <安装目录>\models
+        "state_store.py",    # 记录 ai_component_version（与主程序同一份 state.json）
     },
 }
 
@@ -1079,9 +1083,11 @@ def section_writers(rep: Report, src_dir: str, per_exe: dict) -> None:
     if ok:
         rep.add("")
         rep.add("    上述集合与 WRITERS_EXPECTED 完全一致 ✓")
-        rep.add("    换句话说，main.exe 只会为三件事写盘：state.json（月度状态）、")
-        rep.add("    你在「另存为」里亲自选的那张图、你点过「下载」的更新包。")
-        rep.add("    installer.exe 只会写主程序本体（默认就落在桌面）与它自己的诊断日志。")
+        rep.add("    换句话说，main.exe 只会为三件事写盘：state.json（月度状态 / AI 版本）、")
+        rep.add("    你在「另存为」里亲自选的那张图、你点过「下载」的更新包或 AI 模型包。")
+        rep.add("    installer.exe 写主程序本体（默认桌面）与自己的诊断日志；若用户在安装时")
+        rep.add("    勾选了「同时安装 AI 组件」，还会下载 AI 模型包并解到 <安装目录>\\models\\、")
+        rep.add("    把 ai_component_version 记进 state.json —— 与主程序下载 AI 同一套校验。")
 
 
 # ==========================================================================

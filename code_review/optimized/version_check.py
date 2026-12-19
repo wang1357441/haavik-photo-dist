@@ -61,7 +61,7 @@ import urllib.request
 
 log = logging.getLogger("haavik.update")
 
-APP_VERSION = "1.8.11"
+APP_VERSION = "2.0.0"
 
 #: 版本锚点候选地址（**按顺序尝试，第一个成功的就用**）。
 #: 只放「代码托管商自己的域」（gitee.com / github.com），刻意不引第三方 CDN：
@@ -104,9 +104,18 @@ GH_RAW_BASE = "https://raw.githubusercontent.com/%s/%s" % (GH_REPO, GH_BRANCH)
 #: ⚠ 前缀形式的写法是 `https://<镜像站>/https://github.com/...`。
 #:   写成 `https://<镜像站>/<owner>/<repo>/...` 一律 404（实测过）。
 #:   这里给的是 raw 域名，实测同样吃前缀。
+#: 2026-12-19 复测重排：09-25 那批里 ``gh.xxooo.cf`` 已连不上（DNS 失败）+
+#: 其余几个（ghfast.top / gh.xmly.dev / gh.ddlc.top）也挂了。以下 7 个当天
+#: 实测都能包 raw 取到 version.txt（真内容），按测速从快到慢；gh-proxy.com
+#: 只留作最后兜底（当天实测 ~65 KB/s）。
 _GH_RAW_MIRRORS = (
-    "https://gh-proxy.com/",      # 09-25 实测 0.31s，最快
-    "https://gh.xxooo.cf/",       # 09-25 实测 0.69~0.83s
+    "https://v4.gh-proxy.org/",           # 2026-12-19 实测最快
+    "https://axisnow.gh-proxy.org/",
+    "https://edgeone.gh-proxy.org/",
+    "https://cdn.gh-proxy.org/",
+    "https://hk.gh-proxy.com/",
+    "https://edgeone.gh-proxy.com/",
+    "https://gh-proxy.com/",              # 老牌兜底（当天很慢）
 )
 
 if _ANCHOR_USE_GITEE:

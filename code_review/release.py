@@ -73,7 +73,7 @@ OPT = os.path.join(HERE, "optimized")
 
 GIT = os.environ.get(
     "HAAVIK_GIT",
-    r"C:\Users\王浩然\.workbuddy\binaries\PortableGit\versions\1.2.0\cmd\git.exe")
+    r"D:\LenovoSoftstore\Install\WorkBuddy\versions\5.13.1\resources\vendor\PortableGit\mingw64\bin\git.exe")
 GIT_EXEC_PATH = os.path.dirname(GIT).replace("\\cmd", r"\mingw64\bin")
 
 #: **真正在用的分发目标**：Gitee 公开仓（国内直连、匿名可读）。
@@ -160,22 +160,29 @@ MIRRORS = (
 #: ⚠ 都得走**前缀形式**（`https://<站>/https://github.com/...`）；
 #:   写成 `<站>/<owner>/<repo>/...` 是 404（2026-09-23 实测过一次）。
 FALLBACK_MIRRORS = (
-    ("ghfast", "https://ghfast.top/https://github.com/wang1357441"
-               "/haavik-photo-dist/releases/download/{tag}/{name}"),
-    ("xmly", "https://gh.xmly.dev/https://github.com/wang1357441"
-             "/haavik-photo-dist/releases/download/{tag}/{name}"),
-    ("ddlc", "https://gh.ddlc.top/https://github.com/wang1357441"
-             "/haavik-photo-dist/releases/download/{tag}/{name}"),
+    # 2026-12-19 复测：ghfast.top / gh.xmly.dev / gh.ddlc.top 全挂了
+    # （DNS 失败 / 429 限流）；gh-proxy.com 仍能下但很慢（~65 KB/s），只放兜底位。
+    ("ghproxy", "https://gh-proxy.com/https://github.com/wang1357441"
+                "/haavik-photo-dist/releases/download/{tag}/{name}"),
 )
 
 #: **优先镜像**（2026-09-24 新增）：实测**比 Gitee 还快或相当**的那批。
 #: 因为它们进 ``MIRRORS``，会排在 ``url``（Gitee）**前面** ——
 #: 这正是使用者要的"**谁快谁前、Gitee 放最后**"。
 FAST_MIRRORS = (
-    ("ghproxy", "https://gh-proxy.com/https://github.com/wang1357441"
+    # 2026-12-19 本机实测（同一 2.3MB 文件测速，从快到慢；全部 Release/Raw/ZIP/clone 可用）
+    ("v4", "https://v4.gh-proxy.org/https://github.com/wang1357441"
+           "/haavik-photo-dist/releases/download/{tag}/{name}"),
+    ("axisnow", "https://axisnow.gh-proxy.org/https://github.com/wang1357441"
                 "/haavik-photo-dist/releases/download/{tag}/{name}"),
-    ("xxooo", "https://gh.xxooo.cf/https://github.com/wang1357441"
-              "/haavik-photo-dist/releases/download/{tag}/{name}"),
+    ("edgeone", "https://edgeone.gh-proxy.org/https://github.com/wang1357441"
+                "/haavik-photo-dist/releases/download/{tag}/{name}"),
+    ("cdn", "https://cdn.gh-proxy.org/https://github.com/wang1357441"
+            "/haavik-photo-dist/releases/download/{tag}/{name}"),
+    ("hk", "https://hk.gh-proxy.com/https://github.com/wang1357441"
+           "/haavik-photo-dist/releases/download/{tag}/{name}"),
+    ("edgeone-com", "https://edgeone.gh-proxy.com/https://github.com/wang1357441"
+                    "/haavik-photo-dist/releases/download/{tag}/{name}"),
 )
 
 

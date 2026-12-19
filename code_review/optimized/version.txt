@@ -22,8 +22,8 @@
 #
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 8, 11, 0),
-    prodvers=(1, 8, 11, 0),
+    filevers=(2, 0, 0, 0),
+    prodvers=(2, 0, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -39,12 +39,12 @@ VSVersionInfo(
           [
             StringStruct(u'CompanyName', u'哈夫克'),
             StringStruct(u'FileDescription', u'哈夫克图片'),
-            StringStruct(u'FileVersion', u'1.8.11.0'),
+            StringStruct(u'FileVersion', u'2.0.0.0'),
             StringStruct(u'InternalName', u'haavik-photo'),
             StringStruct(u'LegalCopyright', u'© 哈夫克'),
             StringStruct(u'OriginalFilename', u'MyAlbum.exe'),
             StringStruct(u'ProductName', u'哈夫克图片'),
-            StringStruct(u'ProductVersion', u'1.8.11.0'),
+            StringStruct(u'ProductVersion', u'2.0.0.0'),
           ])
       ]),
     VarFileInfo([VarStruct(u'Translation', [2052, 1200])])

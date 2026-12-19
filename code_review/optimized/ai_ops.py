@@ -45,6 +45,8 @@ import struct
 import sys
 import zipfile
 
+import ai_pack_io      # 解包/校验的共用实现（安装器「可选装 AI 组件」也用同一份）
+
 log = logging.getLogger("haavik.ai")
 
 # ---- 让本模块在不装 PIL / onnxruntime 的环境里也能被 import（方便单测门控逻辑） ----
@@ -265,35 +267,11 @@ def check_models() -> tuple[bool, list]:
     规则：``ai_manifest.json`` 是"装好"的标记，里面 ``files`` 列出每个权重
     文件的相对路径（与可选的体积）。缺清单 → 直接判未装；清单在但某个文件
     缺失或体积对不上 → 列进缺失项。
+
+    判据与实现都在 ``ai_pack_io.verify_installed``（安装器也用它）—— 这里
+    只传 ``models_dir()``，不再另写一份。
     """
-    manifest = ai_manifest_path()
-    if not os.path.isfile(manifest):
-        return False, ["ai_manifest.json"]
-    try:
-        with open(manifest, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-    except (OSError, ValueError) as exc:
-        log.warning("AI 清单读不了：%s", exc)
-        return False, ["ai_manifest.json"]
-    if not isinstance(data, dict) or not isinstance(data.get("files"), list):
-        return False, ["ai_manifest.json"]
-    missing = []
-    for entry in data["files"]:
-        rel = str(entry.get("path") or "")
-        if not rel:
-            continue
-        full = os.path.join(models_dir(), rel)
-        if not os.path.isfile(full):
-            missing.append(rel)
-            continue
-        expect = entry.get("size")
-        if isinstance(expect, int) and expect > 0:
-            try:
-                if os.path.getsize(full) != expect:
-                    missing.append(rel)
-            except OSError:
-                missing.append(rel)
-    return (len(missing) == 0, missing)
+    return ai_pack_io.verify_installed(models_dir())
 
 
 def models_present() -> bool:
@@ -1082,84 +1060,19 @@ def _pack_excluded(rel: str) -> bool:
     return False
 
 
-def _safe_zip_names(names: list) -> bool:
-    """防 Zip Slip：任何成员路径不得以 / 或盘符开头、不得含 ..。"""
-    for n in names:
-        if not n or n.startswith("/") or n.startswith("\\") \
-           or n.startswith("..") or "/../" in n or "\\..\\" in n \
-           or (len(n) >= 2 and n[1] == ":"):
-            return False
-    return True
-
-
-def _extract_all_safe(zf: "zipfile.ZipFile", dest: str, tries: int = 6) -> list:
-    """逐文件解压，避免 ``extractall`` 一旦有一个文件出错就整体失败。
-
-    两个真实坑都踩过 / 预判到：
-      * **Windows 路径超长（>260 字符）**：``models/onnxruntime/...`` 嵌套很深，
-        程序装在桌面深层目录时很容易超长，``extractall`` 会整包失败、被统一报成
-        "损坏"。这里给目标目录加 ``\\\\?\\`` 长路径前缀，把上限拉到 ~32k 字符。
-      * **杀软在解压瞬间锁文件**：onnxruntime 自带 ``.exe``，Windows Defender 会
-        边解压边扫，偶尔锁住某个文件导致 ``OSError``。这里对每个成员失败重试几次，
-        给杀软一点时间放手，而不是整包判死。
-    """
-    import time
-    bad = []
-    for info in zf.infolist():
-        name = info.filename
-        target = os.path.join(dest, name)
-        # 防 Zip Slip 的二次保险（_safe_zip_names 已整体校验过）
-        if not (target == dest or target.startswith(dest + os.sep)
-                or target.startswith(dest + "/")):
-            bad.append(name + "(越界)")
-            continue
-        last = None
-        for attempt in range(tries):
-            try:
-                zf.extract(info, dest)
-                break
-            except OSError as exc:
-                last = exc
-                time.sleep(0.3 * (attempt + 1))
-        else:
-            bad.append(name)
-            log.warning("解包成员失败（重试 %d 次）：%s -> %s", tries, name, last)
-    return bad
-
-
 def apply_ai_pack(pack_path: str, version: str) -> tuple[bool, str]:
     """把下好的 ``haavik_ai.pack``（zip）解到 :func:`models_dir`，校验后登记版本。
 
-    三道保险：zip 完整性由下载时的 sha256 保证；这里逐文件解压（长路径 +
-    杀软锁重试）并防 Zip Slip，解完用 :func:`check_models` 复验清单里登记的
-    文件都在。都过了才写 ``ai_component_version``，否则一律回滚到"没装好"状态。
+    三道保险：zip 完整性由下载时的 sha256 保证；解包（防 Zip Slip、长路径、
+    杀软锁重试）与清单复验由 ``ai_pack_io.install_pack`` 负责 —— 安装器
+    勾选「同时安装 AI 组件」时走的是**同一份**实现。都过了才写
+    ``ai_component_version``，否则一律回滚到"没装好"状态。
     """
-    if not os.path.isfile(pack_path):
-        return False, "AI 模型包不存在：%s" % pack_path
-    dest = models_dir()
-    # Windows 长路径前缀：models/onnxruntime 嵌套深，装桌面深层目录时易超 260 字符
-    dest_abs = os.path.abspath(dest)
-    if os.name == "nt" and not dest_abs.startswith("\\\\?\\"):
-        dest_abs = "\\\\?\\" + dest_abs
-    try:
-        with zipfile.ZipFile(pack_path, "r") as zf:
-            names = zf.namelist()
-            if not _safe_zip_names(names):
-                return False, "AI 模型包内含非法路径，已拒绝解包（防 Zip Slip）"
-            os.makedirs(dest_abs, exist_ok=True)
-            bad = _extract_all_safe(zf, dest_abs)
-            if bad:
-                return False, "AI 模型包解包失败（文件被占用或杀软拦截）：%s" \
-                             % ("、".join(bad[:3]) or "未知")
-    except (zipfile.BadZipFile, OSError) as exc:
-        log.warning("解包 AI 模型失败：%s", exc)
-        return False, "AI 模型包损坏，解包失败：%s" % exc
-
-    ok, missing = check_models()
+    ok, msg, _ver = ai_pack_io.install_pack(pack_path, models_dir())
     if not ok:
-        return False, "AI 模型包解开了但缺文件：%s" % ("、".join(missing) or "未知")
+        return False, msg
     set_ai_component_version(version)
-    log.info("AI 模型组件 %s 已安装到 %s", version, dest)
+    log.info("AI 模型组件 %s 已安装到 %s", version, models_dir())
     return True, "AI 模型组件 %s 已就绪" % version
 
 

@@ -66,16 +66,25 @@ import payload_codec as codec  # noqa: E402
 # 错误报告发信：复用 feedback_send.py 这一个「唯一的发信出口」
 # （审计要求 smtplib 只能出现在 feedback_send.py 里）。这样安装/更新失败时，
 # 用户点一下就能把报告发到作者邮箱，不用手动拷文字。
-# ⚠ 代价：Setup.exe 会间接带上 feedback_send 的依赖（version_check / urllib 等），
-# 但安装器运行时只用 feedback_send 的 smtp 发信那段，且仅在用户点击「发送」时联网——
-# 这是为「装失败能一键上报」引入的唯一联网出口，已在审计白名单内。
+# ⚠ 代价：Setup.exe 会带上 feedback_send 的依赖（urllib / smtplib 等），
+# 但只有用户点击「发送」时才会联网——这是为「装失败能一键上报」引入的联网出口，
+# 已在审计白名单内。
 import feedback_send  # noqa: E402
 
+# 勾选「同时安装 AI 组件」时要下载模型包：复用主程序那套「多源 + sha256 校验」
+# 的 version_check.download_component，不另写一份联网逻辑。联网源码仍在审计的
+# SINGLE_FILE_ONLY 白名单里（version_check.py / feedback_send.py）。
+import version_check  # noqa: E402
+# 解包 / 校验共用实现（与主程序 ai_ops 同一份）；只依赖标准库，不拖进 PIL。
+import ai_pack_io  # noqa: E402
+# 把「AI 组件装到哪一版」记进 state.json（与主程序同一份状态）。
+import state_store  # noqa: E402
+
 APP_NAME = "HAAVIK Photo"
-# 安装器自身不 import version_check（版本号只能手写同步）：
+# 版本号另存一份字面量（安装器页眉/日志/报告直接取它）：
 # build.py 的 check_toolchains() 有一条断言，本值必须等于 version_check.APP_VERSION，
-# 否则构建失败。报告里要写版本号时直接用这份字面量，不依赖 version_check。
-APP_VERSION = "1.8.11"
+# 否则构建失败。
+APP_VERSION = "2.0.0"
 
 #: 主程序源码仓库（用户在免责声明里能点过去自己审计）。
 #: 安装器刻意**不** import version_check（那会带进 urllib，setup.exe 的依赖图
@@ -347,6 +356,23 @@ def detect_arch() -> str:
 def describe_self() -> str:
     """当前安装器自身的位数，写进日志便于排查"为什么释放了错版本"。"""
     return "64" if sys.maxsize > 2 ** 32 else "32"
+
+
+def ai_install_available() -> tuple[bool, str]:
+    """安装器里「可选装 AI 组件」能不能勾：返回 (可用?, 不可用原因)。
+
+    为什么**不能**直接用 ``ai_ops.ai_supported()``：那个看的是**当前进程**位数，
+    而安装器固定是 32 位编译的（为了在 32/64 位系统都能跑）→ 在 64 位系统上它
+    也会说"32 位不支持"。所以这里看**目标系统**：``detect_arch()`` 是 x64，
+    且 Windows >= 10（AI 组件里的 onnxruntime 与模型只在这些系统上有意义）。
+    """
+    arch = detect_arch()
+    if arch != "x64":
+        return False, "仅 64 位系统"
+    major, minor, _name, _supported = detect_windows_version()
+    if (major, minor) < (10, 0):
+        return False, "需要 Windows 10 / 11"
+    return True, ""
 
 
 def show_incompatible_and_abort() -> None:
@@ -776,7 +802,11 @@ class Installer:
         self.install_dir = default_install_dir()
         self.target_exe = os.path.join(self.install_dir, PROGRAM_FILENAME)
         self.launch_after = tk.BooleanVar(value=True)   # 默认勾选"完成后立即启动"
+        self.install_ai = tk.BooleanVar(value=False)    # 可选组件：AI 模型（默认不勾）
         self._accept_var = tk.BooleanVar(value=True)
+        self._ai_tried = False                          # 本次是否尝试装了 AI 组件
+        self._ai_ok = False                             # 装成功没有
+        self._ai_note = ""                              # 完成页/日志里的说明
         self._history = []
         self._installing = False
         self._progress_ratio = 0.0
@@ -957,8 +987,9 @@ class Installer:
             "  1) 启动时、检查更新按钮点下去时：会向作者维护的清单仓库（gitee.com / "
             "github.com / jsdelivr.net）发起 HTTPS 请求，仅取版本号/清单。"
             "   不会向清单里写你电脑的任何信息。\n"
-            "  2) 用户点「下载 AI 模型」时：从同一批清单仓库下载 AI 模型包（zip，"
-            "几百 MB），下完用 SHA-256 强校验；校验不过的包**自动丢弃、绝不安装**。\n"
+            "  2) 用户点「下载 AI 模型」时（或安装时勾选了「同时安装 AI 组件」）："
+            "从同一批清单仓库下载 AI 模型包（zip，几百 MB），下完用 SHA-256 强校验；"
+            "校验不过的包**自动丢弃、绝不安装**。\n"
             "  3) 用户点反馈的「发送」时：通过以下三种方式之一把信寄给作者 ——\n"
             "     · SMTP：程序连作者指定的邮箱服务器直发（发信账号在安装包里，"
             "作者可以随时在邮箱后台重置）。\n"
@@ -969,11 +1000,11 @@ class Installer:
             "**回信邮箱是选填的**，不填就一个字都没有（也不会出现在日志里）。\n"
             "\n"
             "【程序会写盘到哪些位置】\n"
-            "  · 安装目录（默认桌面）：主程序 + 卸载时回收的 .ico / .png。\n"
-            "  · %%LOCALAPPDATA%%\\HAAVIK Photo\\：状态文件、卸载时的旧版备份、"
-            "AI 模型组件目录（用户主动下载后才会有）。\n"
-            "  · %%LOCALAPPDATA%%\\HAAVIK Photo\\updates\\：下载下来的更新包（您不点"
-            "「安装」就一直留着，绝不自动运行）。\n"
+            "  · 安装目录（默认桌面）：主程序；勾选「同时安装 AI 组件」时还有"
+            " models\\ 子文件夹（模型文件）。\n"
+            "  · %%LOCALAPPDATA%%\\HAAVIK Photo\\：状态文件（state.json）与安装日志。\n"
+            "  · %%LOCALAPPDATA%%\\HAAVIK Photo\\updates\\：下载下来的更新包与 AI 模型包"
+            "（您不点「安装」就一直留着，绝不自动运行）。\n"
             "  · 用户主动打开/另存的图片：写到您选的位置，跟普通保存文件一样。\n"
             "\n"
             "【程序绝对不会做的事】\n"
@@ -989,8 +1020,9 @@ class Installer:
             "  · 删除图片/AI 模型包：**只走回收站**，可还原；**没有永久删除的选项**。"
             "  · 程序不删任何您没主动选择的文件。\n"
             "\n"
-            "【AI 模型（可选下载）】\n"
-            "  · 默认**没装**。您在工具里点「下载 AI 模型」才会拉取。\n"
+            "【AI 模型（可选）】\n"
+            "  · 默认**没装**。安装时可勾选「同时安装 AI 组件」联网下载；不勾的话，"
+            "之后在工具里点「下载 AI 模型」也能装。\n"
             "  · 模型来自开源权重（详见 AI 模型清单里的许可声明）。\n"
             "  · 推理完全在您电脑本地完成，**AI 跑的时候不联网**。\n"
             "\n"
@@ -1160,12 +1192,55 @@ class Installer:
                 side="left", padx=8
             )
 
+        # ---- 可选组件：AI 模型 ----
+        # 默认**不勾**：这是 260 MB 的联网下载，只有用户明确要装 AI 修图才装。
+        ai_ok, ai_why = ai_install_available()
+        ai_row = tk.Frame(body, bg="#ffffff")
+        ai_row.pack(fill="x", pady=(10, 0), anchor="w")
+        if ai_ok:
+            tk.Checkbutton(
+                ai_row,
+                text="☐ 同时安装 AI 组件（可选：超分 / 降噪 / 抠图 / 上色 / 修复）",
+                variable=self.install_ai,
+                bg="#ffffff",
+                font=("Microsoft YaHei", 10, "bold"),
+                activebackground="#ffffff",
+                selectcolor="#ffffff",
+                fg="#2c3e50",
+            ).pack(side="left")
+            tk.Label(
+                ai_row, text="约 260 MB", bg="#ffffff", fg="#95a5a6",
+                font=("Microsoft YaHei", 9),
+            ).pack(side="left", padx=8)
+        else:
+            tk.Label(
+                ai_row,
+                text="☐ 同时安装 AI 组件（此系统不支持：%s）" % ai_why,
+                bg="#ffffff",
+                fg="#95a5a6",
+                font=("Microsoft YaHei", 10),
+            ).pack(side="left")
+        tk.Label(
+            body,
+            text=(
+                "  · 勾选后安装时**联网下载** AI 模型包（约 260 MB，装前先校验 sha256），\n"
+                "    解到 %s\\models\\；仅 64 位 Windows 10/11 可用。\n"
+                "  · 不勾就只装核心程序 —— 以后也能在程序「AI 修图」菜单里单独下载。"
+                % self.install_dir
+            ),
+            bg="#ffffff",
+            fg="#7f8c8d",
+            font=("Microsoft YaHei", 9),
+            justify="left",
+        ).pack(anchor="w")
+
         tk.Label(
             body,
             text="\n安装结果是**一个 exe 文件**，直接躺在你选的文件夹里（默认桌面）：\n"
             "  %s\n\n"
             "没有快捷方式 —— 程序自己就在桌面上，再放个指向它的 .lnk 是纯重复。\n"
-            "也没有 Resources 之类的附带目录 —— **用这个软件，桌面上只会多这一个文件**。\n\n"
+            "也没有 Resources 之类的附带目录 —— **用这个软件，桌面上只会多这一个文件**\n"
+            "（只在你勾选了 AI 组件时，该文件夹里会多一个 models\\ 子文件夹放模型）。\n\n"
             "首次运行时程序会在 %%LOCALAPPDATA%%\\HAAVIK Photo\\ 写一个 state.json，\n"
             "用来记住「这个月的问题已经问过了」—— 那在系统用户目录里，\n"
             "不会出现在你的桌面上。除此之外它不碰任何文件 ——\n"
@@ -1253,8 +1328,11 @@ class Installer:
     def _do_install(self) -> None:
         """后台线程：只做 IO 与等待；所有 UI 更新经 root.after 回到主线程。"""
         try:
+            want_ai = bool(self.install_ai.get())
+            # 勾了 AI 组件：进度条前 70% 给核心程序，后 30% 留给下载/解包
+            core_span = 0.70 if want_ai else 0.99
             for text, ratio, delay in self.INSTALL_STEPS:
-                self.root.after(0, self._set_progress, text, ratio)
+                self.root.after(0, self._set_progress, text, ratio * core_span / 0.99)
                 time.sleep(delay)
 
             arch = self.arch
@@ -1304,6 +1382,11 @@ class Installer:
             # 而且会留下"删了 exe 还剩个坏快捷方式"的状态。
             self.root.after(0, self._status, "程序文件已就位 ✓")
 
+            if want_ai:
+                # 可选组件：失败不抛（主程序已经装好并自检通过了），
+                # 结果（成功 / 原因）记在 self._ai_*，完成页照实写出来。
+                self._install_ai_component()
+
             time.sleep(0.3)
             self.root.after(0, self._set_progress, "安装完成", 1.0)
             self.root.after(300, lambda: self._show(self._build_finish))
@@ -1316,6 +1399,77 @@ class Installer:
             self.root.after(400, lambda: self._goto(self._build_path))
         finally:
             self._installing = False
+
+    def _install_ai_component(self) -> None:
+        """下载并解包 AI 模型组件（在安装线程里跑）。
+
+        失败**不抛异常**：主程序已经装好并通过自检，AI 只是可选件 ——
+        原因写进 ``_ai_note``，完成页照实写出来，并提示可在程序里重试
+        （主程序「AI 修图」菜单里有「下载 AI 模型」）。
+        """
+        self._ai_tried = True
+        self._ai_ok = False
+        self._ai_note = ""
+        tmpdir = ""
+        try:
+            self.root.after(0, self._set_progress, "正在获取 AI 组件信息…", 0.72)
+            manifest = version_check.fetch_manifest()
+            info = manifest.get("ai")
+            if not isinstance(info, dict):
+                info = version_check.parse_components(manifest).get("ai")
+            if not isinstance(info, dict):
+                raise RuntimeError("远端清单里没有 AI 组件")
+            version = str(info.get("version") or "")
+            total = int(info.get("size") or 0)
+
+            tmpdir = tempfile.mkdtemp(prefix="haavik_ai_")
+
+            def on_progress(done, tot, phase):
+                """下载回调（在工作线程里）：只换算数字 + root.after 回主线程。"""
+                if phase == "download":
+                    tot = tot or total or 1
+                    frac = max(0.0, min(1.0, float(done) / float(tot)))
+                    self.root.after(
+                        0, self._set_progress,
+                        "正在下载 AI 模型组件… %.1f / %.1f MB（%d%%）"
+                        % (done / 1048576.0, tot / 1048576.0, int(frac * 100)),
+                        0.72 + 0.25 * frac,
+                    )
+                elif phase == "verify":
+                    self.root.after(0, self._set_progress,
+                                    "正在校验 AI 模型组件（sha256）…", 0.98)
+                elif phase == "retry":
+                    self.root.after(0, self._set_progress,
+                                    "该下载源不可用，换下一个源…", 0.72)
+
+            ok, msg = version_check.download_component(
+                "ai", info, dest_dir=tmpdir, on_progress=on_progress)
+            if not ok:                       # 与主程序一致：瞬时失败再试一次
+                ok, msg = version_check.download_component(
+                    "ai", info, dest_dir=tmpdir, on_progress=on_progress)
+            if not ok:
+                raise RuntimeError(msg)
+            pack = msg
+
+            self.root.after(0, self._set_progress, "正在解包 AI 模型组件…", 0.99)
+            models_root = os.path.join(self.install_dir, "models")
+            ok, why, _ver = ai_pack_io.install_pack(pack, models_root)
+            if not ok:
+                raise RuntimeError(why)
+
+            # 记进 state.json：主程序据此认为「AI 已装好」，不会再提示去下载。
+            st = state_store.load()
+            state_store.set_ai_component_version(st, version)
+            state_store.set_ai_remote_version(st, version)
+            self._ai_ok = True
+            self._ai_note = "AI 模型组件 v%s 已安装到 %s" % (version, models_root)
+            log.info("AI 模型组件已安装：v%s -> %s", version, models_root)
+        except Exception as exc:  # noqa: BLE001 - 可选件失败不能把整个安装判死
+            self._ai_note = "%s: %s" % (type(exc).__name__, exc)
+            log.exception("AI 组件安装失败（不影响主程序）")
+        finally:
+            if tmpdir:
+                shutil.rmtree(tmpdir, ignore_errors=True)
 
     def _show_install_error(self, exc: BaseException) -> None:
         log_path = os.path.join(os.environ.get("LOCALAPPDATA", ""), APP_NAME, "install.log")
@@ -1356,6 +1510,29 @@ class Installer:
             justify="left",
             anchor="w",
         ).pack(fill="x", pady=(2, 6))
+
+        # 可选 AI 组件的结果（只在这次勾了 AI 时才显示）
+        if getattr(self, "_ai_tried", False):
+            note = self._ai_note if len(self._ai_note) <= 200 else self._ai_note[:200] + "…"
+            if self._ai_ok:
+                ai_text = "AI 组件：✓ " + note
+                ai_fg = "#27ae60"
+            else:
+                ai_text = (
+                    "AI 组件：✗ 没装上（%s）\n"
+                    "  不影响核心程序使用 —— 打开程序后在「AI 修图」菜单里\n"
+                    "  点「下载 AI 模型」可以再试一次。" % note
+                )
+                ai_fg = "#c0392b"
+            tk.Label(
+                body,
+                text=ai_text,
+                bg="#ffffff",
+                fg=ai_fg,
+                font=("Microsoft YaHei", 9),
+                justify="left",
+                anchor="w",
+            ).pack(fill="x", pady=(0, 4))
 
         # 360 / 火绒 这类"主动防御"会在安装时或首次运行时弹一个框，问要不要
         # 放行一个没买证书、又在桌面创建 exe 的小程序。那不是我们的提示，用户
