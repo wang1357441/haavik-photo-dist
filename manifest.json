@@ -3,28 +3,32 @@
     "min_os": "win10",
     "sha256": "aea80591019fc017c2ce37650c624a74f4d93f3394b08c913aebbacac5e144a6",
     "size": 263325777,
-    "url": "https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/haavik_ai.pack",
+    "url": "https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/haavik_ai.pack",
     "urls": [
-      "https://gh-proxy.com/https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/haavik_ai.pack",
-      "https://gh.xxooo.cf/https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/haavik_ai.pack",
-      "https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/haavik_ai.pack",
-      "https://ghfast.top/https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/haavik_ai.pack",
-      "https://gh.xmly.dev/https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/haavik_ai.pack",
-      "https://gh.ddlc.top/https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/haavik_ai.pack"
+      "https://v4.gh-proxy.org/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/haavik_ai.pack",
+      "https://axisnow.gh-proxy.org/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/haavik_ai.pack",
+      "https://edgeone.gh-proxy.org/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/haavik_ai.pack",
+      "https://cdn.gh-proxy.org/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/haavik_ai.pack",
+      "https://hk.gh-proxy.com/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/haavik_ai.pack",
+      "https://edgeone.gh-proxy.com/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/haavik_ai.pack",
+      "https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/haavik_ai.pack",
+      "https://gh-proxy.com/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/haavik_ai.pack"
     ],
     "version": "1.5.0"
   },
-  "notes": "",
-  "sha256": "bbc0471a43a8c0b23cb70793f56a0188141746f6437b952ca65816db1e572246",
-  "size": 69209128,
-  "url": "https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/Setup.exe",
+  "notes": "2.0.0：安装时可以勾选「同时安装 AI 组件」（约 260 MB，需联网）；默认仍只装核心程序 exe。",
+  "sha256": "772984217692d2553446f8ac12548629a5d26936c81aad23b5835dd3d24f7d0b",
+  "size": 69231744,
+  "url": "https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/Setup.exe",
   "urls": [
-    "https://gh-proxy.com/https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/Setup.exe",
-    "https://gh.xxooo.cf/https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/Setup.exe",
-    "https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/Setup.exe",
-    "https://ghfast.top/https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/Setup.exe",
-    "https://gh.xmly.dev/https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/Setup.exe",
-    "https://gh.ddlc.top/https://github.com/wang1357441/haavik-photo-dist/releases/download/v1.8.11/Setup.exe"
+    "https://v4.gh-proxy.org/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/Setup.exe",
+    "https://axisnow.gh-proxy.org/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/Setup.exe",
+    "https://edgeone.gh-proxy.org/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/Setup.exe",
+    "https://cdn.gh-proxy.org/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/Setup.exe",
+    "https://hk.gh-proxy.com/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/Setup.exe",
+    "https://edgeone.gh-proxy.com/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/Setup.exe",
+    "https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/Setup.exe",
+    "https://gh-proxy.com/https://github.com/wang1357441/haavik-photo-dist/releases/download/v2.0.0/Setup.exe"
   ],
-  "version": "1.8.11"
+  "version": "2.0.0"
 }
